@@ -321,9 +321,10 @@ export struct PdfExportPage {
     }
     .width('100%')
     .padding(Space.md)
-    .borderRadius(Radius.card)
+    .borderRadius(Radius.hero)
     .backgroundColor($r('app.color.bg_card'))
     .border({ width: 1, color: $r('app.color.line_subtle') })
+    .shadow(ShadowStyle.OUTER_DEFAULT_XS)
   }
 
   @Builder
@@ -504,9 +505,10 @@ export struct PdfExportPage {
     }
     .width('100%')
     .padding(Space.md)
-    .borderRadius(Radius.card)
+    .borderRadius(Radius.hero)
     .backgroundColor($r('app.color.bg_card'))
     .border({ width: 1, color: $r('app.color.line_subtle') })
+    .shadow(ShadowStyle.OUTER_DEFAULT_XS)
   }
 
   private quotaFooterText(): string {

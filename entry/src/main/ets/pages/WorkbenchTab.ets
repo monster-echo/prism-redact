@@ -70,7 +70,8 @@ export struct WorkbenchTab {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
         StatusPill({
-          label: '纯离线',
+          label: '纯离线 · 零上传',
+          icon: SysIcons.PRIVACY_SHIELD_FILL,
           bgColor: $r('app.color.vault_teal_soft'),
           fgColor: $r('app.color.vault_teal_text')
         })
@@ -241,9 +242,10 @@ export struct WorkbenchTab {
     }
     .width('100%')
     .padding(Space.md)
-    .borderRadius(Radius.card)
+    .borderRadius(Radius.hero)
     .backgroundColor($r('app.color.bg_card'))
-    .border({ width: 1, color: $r('app.color.accent_solid') })
+    .border({ width: 1, color: $r('app.color.line_subtle') })
+    .shadow(ShadowStyle.OUTER_DEFAULT_XS)
   }
 
   @Builder
@@ -253,12 +255,12 @@ export struct WorkbenchTab {
         Column() {
           SymbolGlyph(SysIcons.DOC_TEXT)
             .fontSize(Type.title)
-            .fontColor([$r('app.color.on_accent')])
+            .fontColor([$r('app.color.accent_text')])
         }
-        .width(36)
-        .height(36)
+        .width(40)
+        .height(40)
         .borderRadius(Radius.control)
-        .backgroundColor($r('app.color.redact_obsidian'))
+        .backgroundColor($r('app.color.accent_soft'))
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
 
@@ -282,10 +284,11 @@ export struct WorkbenchTab {
         })
       }
       .layoutWeight(1)
-      .padding(Space.sm)
+      .padding(Space.md)
       .borderRadius(Radius.card)
       .backgroundColor($r('app.color.bg_card'))
       .border({ width: 1, color: $r('app.color.line_subtle') })
+      .shadow(ShadowStyle.OUTER_DEFAULT_XS)
       .alignItems(HorizontalAlign.Start)
       .onClick((): void => {
         this.store.pickAndOpenPdfEditor().catch((): void => {});
@@ -295,12 +298,12 @@ export struct WorkbenchTab {
         Column() {
           SymbolGlyph(SysIcons.LIST_SQUARE)
             .fontSize(Type.title)
-            .fontColor([$r('app.color.on_accent')])
+            .fontColor([$r('app.color.vault_teal_text')])
         }
-        .width(36)
-        .height(36)
+        .width(40)
+        .height(40)
         .borderRadius(Radius.control)
-        .backgroundColor($r('app.color.vault_teal'))
+        .backgroundColor($r('app.color.vault_teal_soft'))
         .justifyContent(FlexAlign.Center)
         .alignItems(HorizontalAlign.Center)
 
@@ -324,10 +327,11 @@ export struct WorkbenchTab {
         })
       }
       .layoutWeight(1)
-      .padding(Space.sm)
+      .padding(Space.md)
       .borderRadius(Radius.card)
       .backgroundColor($r('app.color.bg_card'))
       .border({ width: 1, color: $r('app.color.line_subtle') })
+      .shadow(ShadowStyle.OUTER_DEFAULT_XS)
       .alignItems(HorizontalAlign.Start)
       .onClick((): void => {
         this.store.switchTab(1);

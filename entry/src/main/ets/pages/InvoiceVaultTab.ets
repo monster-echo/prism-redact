@@ -60,6 +60,7 @@ export struct InvoiceVaultTab {
 
         StatusPill({
           label: '纯离线 OCR',
+          icon: SysIcons.PRIVACY_SHIELD_FILL,
           bgColor: $r('app.color.vault_teal_soft'),
           fgColor: $r('app.color.vault_teal_text')
         })
@@ -165,9 +166,10 @@ export struct InvoiceVaultTab {
     }
     .width('100%')
     .padding(Space.md)
-    .borderRadius(Radius.card)
+    .borderRadius(Radius.hero)
     .backgroundColor($r('app.color.bg_card'))
     .border({ width: 1, color: $r('app.color.line_subtle') })
+    .shadow(ShadowStyle.OUTER_DEFAULT_XS)
     .alignItems(VerticalAlign.Center)
   }
 

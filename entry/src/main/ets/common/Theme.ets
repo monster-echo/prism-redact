@@ -13,6 +13,7 @@ export class Radius {
   static readonly canvas: number = 8;
   static readonly control: number = 10;
   static readonly card: number = 12;
+  static readonly hero: number = 16;
   static readonly modal: number = 20;
   static readonly pill: number = 999;
 }
