@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "app_name",
+      "value": "棱镜密扫"
+    },
+    {
+      "name": "module_desc",
+      "value": "棱镜密扫：纯离线证件/截图/PDF 物理级隐私脱敏与电子发票离线 OCR 报销工作台"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "棱镜密扫主窗口"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "棱镜密扫"
+    },
+    {
+      "name": "perm_camera_reason",
+      "value": "仅在您主动点击拍照扫描证件或发票时用于本地离线取景与脱敏处理，绝不上传至任何服务器。"
+    },
+    {
+      "name": "form_display_name",
+      "value": "棱镜密扫"
+    },
+    {
+      "name": "form_desc",
+      "value": "桌面一键直达证件打码、PDF 物理真脱敏与电子发票离线 OCR 识别。"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "app_name",
+      "value": "Prism Redact"
+    },
+    {
+      "name": "module_desc",
+      "value": "Prism Redact: Offline physical redaction for IDs, screenshots & PDFs, plus offline invoice OCR workbench"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Prism Redact Main Window"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Prism Redact"
+    },
+    {
+      "name": "perm_camera_reason",
+      "value": "Used only when you tap Camera Scan to capture IDs or invoices offline on-device. Nothing is uploaded to any server."
+    },
+    {
+      "name": "form_display_name",
+      "value": "Prism Redact"
+    },
+    {
+      "name": "form_desc",
+      "value": "Quick desktop shortcut for ID redaction, physical PDF sanitization, and offline invoice OCR."
+    }
+  ]
+}

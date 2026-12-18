@@ -1,0 +1,496 @@
+# 棱镜密扫 Prism Redact（tech.zhongbei.prismredact）GitHub Actions 发版流水线
+#
+# 触发方式：
+#   v*                → 全量预检 + 宿主机测试 + 构建（有签名 Secrets 则签名并上传 Release，缺失则降级输出未签名验证包）
+#   harmony-v*        → 同上；当签名 Secrets 与 AGC_* 齐全时额外上传 AppGallery 草稿与 whatsnew
+#   workflow_dispatch → 手动触发构建与验证（默认跳过 AGC 上传；未配签名 Secrets 时产出未签名 .app）
+#
+# 仓库 Secrets 清单：
+#   HARMONY_KEYSTORE_P12 / HARMONY_KEYSTORE_PASSWORD / HARMONY_KEY_ALIAS / HARMONY_KEY_PASSWORD
+#   HARMONY_CERTIFICATE_CER / HARMONY_PROFILE_P7B
+#   AGC_CLIENT_ID / AGC_CLIENT_SECRET / AGC_APP_ID
+
+name: HarmonyOS Release (GitHub runner)
+
+on:
+  push:
+    tags: ['v*', 'harmony-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (e.g. 1.0.0)'
+        required: false
+        default: '1.0.0'
+      skip_publish:
+        description: 'Skip AppGallery publish (build only)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  TOOLCHAIN_MIRROR_REPO: monster-echo/harmonyos-cli
+  TOOLCHAIN_VERSION: '26.0.0.105-4'
+  APP_SLUG: prismredact
+  COMPATIBLE_VERSION: '20'
+
+jobs:
+  validate:
+    name: Pre-flight static & compliance checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Run UI & theme compliance tests
+        run: node --test tests/*.test.mjs
+
+      - name: Run WCAG 2.2 contrast & hardcoded-color audit
+        run: python3 scripts/contrast_audit.py . --config contrast-audit.json --fail-on-hardcoded --out audit
+
+      - name: Run icon size & glyph scan
+        run: python3 scripts/icon_scan.py entry/src/main/ets
+
+      - name: Check whatsnew
+        run: |
+          if [ -x scripts/check-whatsnew.sh ] && [ -d whatsnew ]; then
+            ./scripts/check-whatsnew.sh
+          else
+            echo "No scripts/check-whatsnew.sh or whatsnew/, skipping"
+          fi
+
+  build-harmony:
+    name: Test & Build HarmonyOS App (macos-15)
+    needs: validate
+    runs-on: macos-15
+    outputs:
+      signed: ${{ steps.signing.outputs.enabled }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup JDK 17 (hap-sign-tool)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Restore toolchain cache
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/harmony-cli
+          key: harmony-cli-${{ env.TOOLCHAIN_VERSION }}
+
+      - name: Download & unpack toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tc"
+          gh release download "toolchain-${TOOLCHAIN_VERSION}" \
+            --repo "$TOOLCHAIN_MIRROR_REPO" \
+            --pattern 'harmony-cli-mac-*.tar.gz.part-*' \
+            --dir "$RUNNER_TEMP/tc"
+          cat "$RUNNER_TEMP"/tc/harmony-cli-mac-*.tar.gz.part-* > "$RUNNER_TEMP/tc/toolchain.tar.gz"
+          tar -xzf "$RUNNER_TEMP/tc/toolchain.tar.gz" -C "$HOME"
+          test -f "$HOME/harmony-cli/toolchain-version" || { echo "::error::toolchain unpack failed"; exit 1; }
+          test -f "$HOME/harmony-cli/sdk/default/sdk-pkg.json" || { echo "::error::sdk-pkg.json missing"; exit 1; }
+          test -d "$HOME/harmony-cli/sdk/default/openharmony/native/llvm" || { echo "::error::native llvm missing"; exit 1; }
+
+      - name: Extract version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == harmony-v* ]]; then
+            VERSION="${GITHUB_REF_NAME#harmony-v}"
+          elif [[ "${GITHUB_REF_NAME}" == v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="${{ inputs.version }}"
+          fi
+          VERSION="${VERSION%%-*}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          BASE=$(( MAJOR * 1000000 + MINOR * 10000 + PATCH * 100 + 100 ))
+          VERSION_CODE=$(( BASE + GITHUB_RUN_NUMBER ))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Update version in app.json5 and Constants.ets
+        run: |
+          sed -i '' \
+            -e "s/\"versionCode\": [0-9]*/\"versionCode\": ${{ steps.version.outputs.version_code }}/" \
+            -e "s/\"versionName\": \"[^\"]*\"/\"versionName\": \"${{ steps.version.outputs.version }}\"/" \
+            AppScope/app.json5
+          if [ -f entry/src/main/ets/common/Constants.ets ]; then
+            sed -i '' \
+              -e "s/APP_VERSION: string = '[^']*'/APP_VERSION: string = '${{ steps.version.outputs.version }}'/" \
+              entry/src/main/ets/common/Constants.ets
+          fi
+
+      - name: Prepare signing materials
+        id: signing
+        env:
+          KEYSTORE_P12_B64: ${{ secrets.HARMONY_KEYSTORE_P12 }}
+          KEYSTORE_PASSWORD: ${{ secrets.HARMONY_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HARMONY_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.HARMONY_KEY_PASSWORD }}
+          CERTIFICATE_CER_B64: ${{ secrets.HARMONY_CERTIFICATE_CER }}
+          PROFILE_P7B_B64: ${{ secrets.HARMONY_PROFILE_P7B }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in KEYSTORE_P12_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD CERTIFICATE_CER_B64 PROFILE_P7B_B64; do
+            if [ -z "${!name:-}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::warning::签名资料未配齐（缺少：${missing[*]}），降级产出未签名验证包并跳过 AGC 发布。"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_P12_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          printf '%s' "$CERTIFICATE_CER_B64" | base64 -d > "$RUNNER_TEMP/release.cer"
+          printf '%s' "$PROFILE_P7B_B64" | base64 -d > "$RUNNER_TEMP/release.p7b"
+          for file in "$RUNNER_TEMP/release.p12" "$RUNNER_TEMP/release.cer" "$RUNNER_TEMP/release.p7b"; do
+            test -s "$file" || { echo "::error::Decoded signing file is empty"; exit 1; }
+          done
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run ArkTS unit & integration tests (hvigorw test)
+        run: |
+          set -euo pipefail
+          CLI="$HOME/harmony-cli"
+          "$CLI/tools/ohpm/bin/ohpm" install --all
+          mkdir -p node_modules/@ohos
+          ln -sfn "$CLI/tools/hvigor/hvigor" node_modules/@ohos/hvigor
+          ln -sfn "$CLI/tools/hvigor/hvigor-ohos-plugin" node_modules/@ohos/hvigor-ohos-plugin
+          HVIGOR="$CLI/tools/hvigor/hvigor/bin/hvigor.js"
+          export NODE_PATH="$PWD/node_modules${NODE_PATH:+:$NODE_PATH}"
+          export DEVECO_SDK_HOME="$CLI/sdk"
+          node "$HVIGOR" --mode module -p module=entry@default -p product=default test --no-daemon
+          RESULT_FILE="entry/.test/default/intermediates/test/coverage_data/test_result.txt"
+          test -f "$RESULT_FILE" || { echo "::error::Missing $RESULT_FILE"; exit 1; }
+          cat "$RESULT_FILE"
+          grep -q "Failure: 0, Error: 0" "$RESULT_FILE" || { echo "::error::ArkTS tests reported failures or errors"; exit 1; }
+
+      - name: Build unsigned HAP and APP
+        run: |
+          set -euo pipefail
+          CLI="$HOME/harmony-cli"
+          python3 - <<'PYCONFIG'
+          import json
+          from pathlib import Path
+          profile = Path('build-profile.json5')
+          config = json.loads(profile.read_text())
+          config['app']['signingConfigs'] = []
+          for product in config['app']['products']:
+              product.pop('signingConfig', None)
+          profile.write_text(json.dumps(config, indent=2))
+          PYCONFIG
+          "$CLI/tools/ohpm/bin/ohpm" install --all
+          mkdir -p node_modules/@ohos
+          ln -sfn "$CLI/tools/hvigor/hvigor" node_modules/@ohos/hvigor
+          ln -sfn "$CLI/tools/hvigor/hvigor-ohos-plugin" node_modules/@ohos/hvigor-ohos-plugin
+          HVIGOR="$CLI/tools/hvigor/hvigor/bin/hvigor.js"
+          export NODE_PATH="$PWD/node_modules${NODE_PATH:+:$NODE_PATH}"
+          export DEVECO_SDK_HOME="$CLI/sdk"
+          node "$HVIGOR" clean --no-daemon
+          node "$HVIGOR" assembleHap --mode module -p module=entry@default -p product=default --no-daemon
+          node "$HVIGOR" assembleApp --mode project -p product=default --no-daemon
+
+      - name: Sign APP with release certificate
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          KEYSTORE_PASS: ${{ secrets.HARMONY_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.HARMONY_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HARMONY_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          UNSIGNED_APP=$(find build/outputs -name '*-unsigned.app' -type f | head -1)
+          if [ -z "$UNSIGNED_APP" ]; then
+            echo "::error::No unsigned .app found"
+            find build/outputs -name '*.app' -type f 2>/dev/null || true
+            exit 1
+          fi
+          echo "Signing: $UNSIGNED_APP"
+          java -jar "$HOME/harmony-cli/sdk/default/openharmony/toolchains/lib/hap-sign-tool.jar" sign-app \
+            -mode localSign \
+            -keyAlias "$KEY_ALIAS" \
+            -keyPwd "$KEY_PASS" \
+            -appCertFile "$RUNNER_TEMP/release.cer" \
+            -profileFile "$RUNNER_TEMP/release.p7b" \
+            -inFile "$UNSIGNED_APP" \
+            -signAlg SHA256withECDSA \
+            -keystoreFile "$RUNNER_TEMP/release.p12" \
+            -keystorePwd "$KEYSTORE_PASS" \
+            -outFile "/tmp/${APP_SLUG}-${{ steps.version.outputs.version }}.app" \
+            -compatibleVersion "$COMPATIBLE_VERSION" \
+            -signCode 1
+          rm -f "$RUNNER_TEMP/release.p12" "$RUNNER_TEMP/release.cer" "$RUNNER_TEMP/release.p7b"
+
+      - name: Collect artifact
+        id: artifact
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.signing.outputs.enabled }}" = "true" ]; then
+            P="/tmp/${APP_SLUG}-${{ steps.version.outputs.version }}.app"
+            test -f "$P"
+          else
+            SRC=$(find build/outputs -name '*-unsigned.app' -type f | head -1)
+            test -n "$SRC" || { echo "::error::No .app produced"; exit 1; }
+            P="/tmp/${APP_SLUG}-${{ steps.version.outputs.version }}-unsigned.app"
+            cp "$SRC" "$P"
+          fi
+          echo "path=$P" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact for publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-bundle
+          path: ${{ steps.artifact.outputs.path }}
+          retention-days: 7
+
+      - name: Package GitHub Release archive (signed)
+        if: steps.signing.outputs.enabled == 'true' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/harmony-v'))
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          (cd /tmp && zip -q "${APP_SLUG}-${VERSION}.zip" "${APP_SLUG}-${VERSION}.app")
+
+      - name: Package GitHub Release archive (unsigned fallback)
+        if: steps.signing.outputs.enabled != 'true' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/harmony-v'))
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          (cd /tmp && zip -q "${APP_SLUG}-${VERSION}-unsigned.zip" "${APP_SLUG}-${VERSION}-unsigned.app")
+
+      - name: Upload signed bundle to GitHub Release
+        if: steps.signing.outputs.enabled == 'true' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/harmony-v'))
+        uses: softprops/action-gh-release@v2
+        with:
+          files: /tmp/${{ env.APP_SLUG }}-${{ steps.version.outputs.version }}.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload unsigned verification bundle to GitHub Release
+        if: steps.signing.outputs.enabled != 'true' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/harmony-v'))
+        uses: softprops/action-gh-release@v2
+        with:
+          files: /tmp/${{ env.APP_SLUG }}-${{ steps.version.outputs.version }}-unsigned.zip
+          body: '未签名验证包（仓库尚未配置 HARMONY_* 签名 Secrets；请参考 docs/RELEASE.md 补齐证书后重打 tag 发布正式签名包）。'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-appgallery:
+    name: Publish to AppGallery Connect
+    needs: build-harmony
+    if: needs.build-harmony.outputs.signed == 'true' && (startsWith(github.ref, 'refs/tags/harmony-v') || (github.event_name == 'workflow_dispatch' && !inputs.skip_publish))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Clean publish directory
+        run: rm -rf /tmp/harmony-publish && mkdir -p /tmp/harmony-publish
+
+      - name: Download app artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: app-bundle
+          path: /tmp/harmony-publish
+
+      - name: Compute file metadata
+        id: file-meta
+        run: |
+          set -euo pipefail
+          APP_FILE=$(find /tmp/harmony-publish -maxdepth 1 -type f -name "${APP_SLUG}-*.app" ! -name "*-unsigned.app" -print | sort -V | tail -n 1)
+          if [ -z "$APP_FILE" ]; then
+            echo "::error::No signed .app artifact found in /tmp/harmony-publish"
+            find /tmp/harmony-publish -maxdepth 1 -type f -print
+            exit 1
+          fi
+          FILE_SIZE=$(stat -c%s "$APP_FILE")
+          SHA256=$(sha256sum "$APP_FILE" | cut -d' ' -f1)
+          FILE_NAME=$(basename "$APP_FILE")
+          {
+            echo "file=$APP_FILE"
+            echo "size=$FILE_SIZE"
+            echo "sha256=$SHA256"
+            echo "name=$FILE_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Get AGConnect Access Token (API Client)
+        id: auth
+        env:
+          AGC_CLIENT_ID: ${{ secrets.AGC_CLIENT_ID }}
+          AGC_CLIENT_SECRET: ${{ secrets.AGC_CLIENT_SECRET }}
+          AGC_APP_ID: ${{ secrets.AGC_APP_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$AGC_CLIENT_ID" ] || [ -z "$AGC_CLIENT_SECRET" ] || [ -z "$AGC_APP_ID" ]; then
+            echo "::error::AGC_CLIENT_ID / AGC_CLIENT_SECRET / AGC_APP_ID 缺少配置，无法上传 AppGallery"
+            exit 1
+          fi
+          RESPONSE=$(curl -sS -X POST \
+            "https://connect-api.cloud.huawei.com/api/oauth2/v1/token" \
+            -H "Content-Type: application/json" \
+            -d "$(jq -n --arg client_id "$AGC_CLIENT_ID" --arg client_secret "$AGC_CLIENT_SECRET" '{grant_type:"client_credentials",client_id:$client_id,client_secret:$client_secret}')")
+          TOKEN=$(echo "$RESPONSE" | jq -r '.access_token')
+          if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ]; then
+            echo "::error::Failed to get access token: $RESPONSE"
+            exit 1
+          fi
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+
+      - name: Get Upload URL
+        id: upload-url
+        env:
+          AGC_APP_ID: ${{ secrets.AGC_APP_ID }}
+        run: |
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X GET \
+            "https://connect-api.cloud.huawei.com/api/publish/v2/upload-url/for-obs?appId=${AGC_APP_ID}&fileName=${{ steps.file-meta.outputs.name }}&contentLength=${{ steps.file-meta.outputs.size }}&sha256=${{ steps.file-meta.outputs.sha256 }}&releaseType=1" \
+            -H "Authorization: Bearer ${{ steps.auth.outputs.token }}" \
+            -H "client_id: ${{ secrets.AGC_CLIENT_ID }}")
+          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          echo "::group::Upload URL response (HTTP $HTTP_CODE)"
+          echo "$BODY" | jq .
+          echo "::endgroup::"
+          UPLOAD_URL=$(echo "$BODY" | jq -r '.urlInfo.url // .url' 2>/dev/null || echo "")
+          OBJECT_ID=$(echo "$BODY" | jq -r '.urlInfo.objectId // .objectId' 2>/dev/null || echo "")
+          HEADERS_JSON=$(echo "$BODY" | jq -c '.urlInfo.headers // .headers' 2>/dev/null || echo "")
+          if [ -z "$UPLOAD_URL" ] || [ "$UPLOAD_URL" = "null" ]; then
+            echo "::error::Failed to get upload URL (HTTP $HTTP_CODE): $BODY"
+            exit 1
+          fi
+          echo "upload_url=$UPLOAD_URL" >> "$GITHUB_OUTPUT"
+          echo "object_id=$OBJECT_ID" >> "$GITHUB_OUTPUT"
+          echo "$HEADERS_JSON" > /tmp/obs-headers.json
+
+      - name: Upload APP file to AppGallery
+        id: upload-file
+        run: |
+          APP_FILE="${{ steps.file-meta.outputs.file }}"
+          UPLOAD_URL="${{ steps.upload-url.outputs.upload_url }}"
+
+          OBS_AUTH=$(jq -r '.Authorization // empty' /tmp/obs-headers.json)
+          OBS_SHA256=$(jq -r '.["x-amz-content-sha256"] // empty' /tmp/obs-headers.json)
+          OBS_DATE=$(jq -r '.["x-amz-date"] // empty' /tmp/obs-headers.json)
+          OBS_HOST=$(jq -r '.Host // empty' /tmp/obs-headers.json)
+          OBS_UA=$(jq -r '.["user-agent"] // empty' /tmp/obs-headers.json)
+          OBS_CT=$(jq -r '.["Content-Type"] // empty' /tmp/obs-headers.json)
+
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X PUT "$UPLOAD_URL" \
+            -H "Authorization: $OBS_AUTH" \
+            -H "x-amz-content-sha256: $OBS_SHA256" \
+            -H "x-amz-date: $OBS_DATE" \
+            -H "Host: $OBS_HOST" \
+            -H "user-agent: $OBS_UA" \
+            -H "Content-Type: $OBS_CT" \
+            --data-binary "@$APP_FILE")
+
+          echo "Upload HTTP status: $HTTP_CODE"
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "::error::File upload failed with HTTP $HTTP_CODE"
+            exit 1
+          fi
+          echo "file_name=${{ steps.file-meta.outputs.name }}" >> "$GITHUB_OUTPUT"
+
+      - name: Update App Package Info
+        id: package-info
+        env:
+          AGC_APP_ID: ${{ secrets.AGC_APP_ID }}
+        run: |
+          RESPONSE=$(curl -s -X PUT \
+            "https://connect-api.cloud.huawei.com/api/publish/v3/app-package-info?appId=${AGC_APP_ID}" \
+            -H "Authorization: Bearer ${{ steps.auth.outputs.token }}" \
+            -H "client_id: ${{ secrets.AGC_CLIENT_ID }}" \
+            -H "Content-Type: application/json" \
+            -d "{\"fileName\":\"${{ steps.upload-file.outputs.file_name }}\",\"objectId\":\"${{ steps.upload-url.outputs.object_id }}\"}")
+          echo "::group::Update app package info response"
+          echo "$RESPONSE" | jq .
+          echo "::endgroup::"
+          RET=$(echo "$RESPONSE" | jq -r '.ret.code // .code // "unknown"')
+          if [ "$RET" != "0" ]; then
+            echo "::error::Update app package info failed: $RESPONSE"
+            exit 1
+          fi
+          PACKAGE_ID=$(echo "$RESPONSE" | jq -r '.packageId // .data.packageId // empty')
+          if [ -z "$PACKAGE_ID" ] || [ "$PACKAGE_ID" = "null" ]; then
+            echo "::error::No packageId in response: $RESPONSE"
+            exit 1
+          fi
+          echo "package_id=$PACKAGE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for package parsing
+        run: sleep 60
+
+      - name: Query compile status
+        env:
+          AGC_APP_ID: ${{ secrets.AGC_APP_ID }}
+        run: |
+          for i in $(seq 1 20); do
+            RESPONSE=$(curl -s -X GET \
+              "https://connect-api.cloud.huawei.com/api/publish/v3/package/compile/status?appId=${AGC_APP_ID}&pkgIds=${{ steps.package-info.outputs.package_id }}" \
+              -H "Authorization: Bearer ${{ steps.auth.outputs.token }}" \
+              -H "client_id: ${{ secrets.AGC_CLIENT_ID }}")
+            RET=$(echo "$RESPONSE" | jq -r '.ret.code // "unknown"')
+            if [ "$RET" != "0" ]; then
+              echo "::error::API error: $RESPONSE"
+              exit 1
+            fi
+            SUCCESS_STATUS=$(echo "$RESPONSE" | jq -r '.pkgStateList[0].successStatus // "unknown"')
+            echo "Attempt $i: successStatus = $SUCCESS_STATUS"
+            if [ "$SUCCESS_STATUS" = "0" ]; then
+              echo "Compile successful"
+              exit 0
+            fi
+            if [ "$SUCCESS_STATUS" = "2" ] || [ "$SUCCESS_STATUS" = "3" ]; then
+              echo "::error::Compile failed (successStatus=$SUCCESS_STATUS): $RESPONSE"
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "::error::Timed out waiting for compile"
+          exit 1
+
+      - name: Set release notes (whatsnew)
+        env:
+          AGC_APP_ID: ${{ secrets.AGC_APP_ID }}
+        run: |
+          set +e
+          shopt -s nullglob
+          FILES=(whatsnew/*.txt)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "No whatsnew/*.txt found, skip"
+            exit 0
+          fi
+          for LANG_FILE in "${FILES[@]}"; do
+            LANGCODE=$(basename "$LANG_FILE" .txt)
+            CONTENT=$(python3 -c 'import sys; sys.stdout.write(open(sys.argv[1], encoding="utf-8").read().replace("\r", "")[:500])' "$LANG_FILE")
+            RESPONSE=$(curl -s -X PUT \
+              "https://connect-api.cloud.huawei.com/api/publish/v3/app-language-info?appId=${AGC_APP_ID}" \
+              -H "Authorization: Bearer ${{ steps.auth.outputs.token }}" \
+              -H "client_id: ${{ secrets.AGC_CLIENT_ID }}" \
+              -H "Content-Type: application/json" \
+              -d "$(jq -n --arg lang "$LANGCODE" --arg nf "$CONTENT" '{lang:$lang,newFeatures:$nf}')")
+            RET=$(echo "$RESPONSE" | jq -r '.ret.code // "unknown"')
+            if [ "$RET" = "0" ]; then
+              echo "whatsnew[$LANGCODE] uploaded"
+            else
+              echo "::warning::whatsnew[$LANGCODE] failed: $RESPONSE"
+            fi
+          done

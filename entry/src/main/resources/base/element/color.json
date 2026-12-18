@@ -1,0 +1,31 @@
+{
+  "color": [
+    { "name": "start_window_background", "value": "#F1F3F6" },
+    { "name": "bg_primary", "value": "#F1F3F6" },
+    { "name": "bg_card", "value": "#FFFFFF" },
+    { "name": "bg_subtle", "value": "#E8EDF4" },
+    { "name": "bg_canvas_stage", "value": "#E2E8F0" },
+    { "name": "ink_primary", "value": "#11131A" },
+    { "name": "ink_secondary", "value": "#475569" },
+    { "name": "ink_muted", "value": "#57657E" },
+    { "name": "line_subtle", "value": "#D8E0EB" },
+    { "name": "accent_solid", "value": "#1D4ED8" },
+    { "name": "accent_text", "value": "#1D4ED8" },
+    { "name": "accent_soft", "value": "#141D4ED8" },
+    { "name": "vault_teal", "value": "#0F766E" },
+    { "name": "vault_teal_text", "value": "#0F766E" },
+    { "name": "vault_teal_soft", "value": "#CCFBF1" },
+    { "name": "redact_obsidian", "value": "#0F172A" },
+    { "name": "pii_amber", "value": "#B45309" },
+    { "name": "pii_amber_solid", "value": "#B45309" },
+    { "name": "pii_amber_soft", "value": "#FEF3C7" },
+    { "name": "pro_gold_solid", "value": "#9A6A12" },
+    { "name": "pro_gold_text", "value": "#854D0E" },
+    { "name": "pro_gold_soft", "value": "#26C9922E" },
+    { "name": "danger_solid", "value": "#C81E1E" },
+    { "name": "danger_text", "value": "#C81E1E" },
+    { "name": "on_accent", "value": "#FFFFFF" },
+    { "name": "scrim", "value": "#800F172A" },
+    { "name": "transparent", "value": "#00000000" }
+  ]
+}

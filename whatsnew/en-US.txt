@@ -1,0 +1,6 @@
+Prism Redact v1.0.0:
+- Offline ID & Screenshot Redaction: On-device rule & offline OCR detection for IDs, phones, bank cards, tax IDs & emails with solid/mosaic masks and custom watermarks.
+- Physical PDF Sanitization: Merge PDFs, reorder pages, erase objects with raster fallback, strip metadata & verify zero copy-penetration.
+- EXIF/GPS Stripping: Clean JPEG/PNG metadata before sharing.
+- Offline Invoice OCR: Parse tax totals locally, review & export UTF-8 BOM CSV.
+- 100% local & offline.
