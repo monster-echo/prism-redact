@@ -1,0 +1,24 @@
+{
+  "product_name": "棱镜密扫",
+  "product_type": "app",
+  "target_stores": ["harmonyos"],
+  "monetization": {
+    "uses_ads": false,
+    "ad_network": "none",
+    "app_ads_txt_hosted_at_root": false,
+    "app_ads_txt_domain": ""
+  },
+  "harmonyos": {
+    "icp_filing_includes_harmonyos_and_pkg": true,
+    "software_copyright_matches_name_and_entity": true,
+    "game_isbn_approval_number": null,
+    "game_health_advisory_splash_gte_2s": null,
+    "game_real_name_anti_addiction_cadpa": null,
+    "privacy_policy_before_sdk_init": true,
+    "privacy_dialog_equal_agree_disagree": true,
+    "minimal_just_in_time_permissions": true,
+    "account_deletion_supported_if_login": true,
+    "uses_aigc_content": false,
+    "aigc_labeled_if_used": true
+  }
+}

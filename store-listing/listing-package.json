@@ -1,0 +1,122 @@
+{
+  "product_name": "棱镜密扫",
+  "product_type": "app",
+  "orientation": "portrait",
+  "locale": "zh-CN",
+  "stores": {
+    "apple": {
+      "enabled": false
+    },
+    "google_play": {
+      "enabled": false
+    },
+    "harmonyos": {
+      "enabled": true,
+      "mainland_china_distribution": true,
+      "supports_tablet": true,
+      "app_name": "棱镜密扫",
+      "brief_intro": "纯离线证件打码与PDF真脱敏",
+      "full_description": "棱镜密扫（Prism Redact）是一款专为 HarmonyOS 打造的本地优先隐私脱敏扫描与电子发票 OCR 报销工作台。无需注册账号、无广告、无推广水印，不向任何云端服务器上传你的证件、合同或发票，开启飞行模式亦可完整使用核心功能。\n\n【核心功能】\n1. 证件与截图智能隐私打码\n- 基于系统端侧能力与本地校验规则，离线检出身份证号、手机号、银行卡号、统一社会信用代码、车牌号、邮箱与人脸区域，一键施加实心物理遮罩。\n- 支持自定义与预设防盗斜铺水印（如「仅限租房签约使用 · 他用无效」），自由调节透明度与密度。\n- 导出图片自动物理剥离 JPEG/PNG 中的 EXIF、拍摄参数与 GPS 定位元数据。\n\n2. PDF 底层物理真脱敏与合并压缩\n- 告别半透明画笔涂黑泄密：物理擦除涂黑区域底层文本与图形对象，并同步剥离作者、软件与修改记录元数据。\n- 内置「穿透自检」：导出前直接检验涂黑区可提取字符为 0 字节，支持复制实测核验。\n- 支持多份 PDF 追加合并、页序重排、删页与多档体积压缩（高清归档 / 均衡清晰 / 极限压缩）。\n\n3. 电子发票离线 OCR 与 CSV 报销表导出\n- 离线解析标准电子发票 PDF 与票据图片中的销方名称、纳税人识别号、发票号码、开票日期、税额与价税合计。\n- 自动高亮低置信度字段并支持对照原图校对，一键汇总导出 UTF-8 BOM CSV 表格。\n\n4. 本地安全保险箱与透明买断\n- 支持本机指纹/人脸生物识别应用锁、临时缓存定时销毁与一键彻底粉碎。\n- 支持系统分享面板与「用其他应用打开」，收到证件或 PDF 即可快速脱敏回传。\n- 基础功能永久免费且零推广水印；进阶权益采用透明一次性买断方案，无自动续费。",
+      "whats_new": "v1.0.0 首发上线：\n- 证件与截图离线隐私检出、一键实心打码、防盗斜铺水印与 EXIF/GPS 物理剥离；\n- PDF 底层物理真脱敏、元数据擦除、内置 0 字节穿透自检与多文档合并压缩；\n- 电子发票离线 OCR 提取、原图对照校对与 UTF-8 BOM CSV 报销表导出；\n- 适配手机与平板分栏布局、浅色/深色主题及本机生物识别应用锁。",
+      "privacy_url": "https://auth.zhongbei.tech/legal/prismredact/privacy",
+      "icon": {
+        "width": 512,
+        "height": 512,
+        "format": "png",
+        "animated": false,
+        "pre_rounded_corners": false,
+        "induced_badges": false
+      },
+      "video": {
+        "included": false,
+        "duration_sec": 30,
+        "width": 720,
+        "height": 1280,
+        "size_mb": 35,
+        "matches_screenshot_orientation": true
+      },
+      "screenshots": [
+        {
+          "device_class": "phone",
+          "width": 1080,
+          "height": 1920,
+          "animated": false,
+          "has_competitor_frame": false,
+          "has_induced_badges": false,
+          "has_cross_store_leakage": false,
+          "slot": 1
+        },
+        {
+          "device_class": "phone",
+          "width": 1080,
+          "height": 1920,
+          "animated": false,
+          "has_competitor_frame": false,
+          "has_induced_badges": false,
+          "has_cross_store_leakage": false,
+          "slot": 2
+        },
+        {
+          "device_class": "phone",
+          "width": 1080,
+          "height": 1920,
+          "animated": false,
+          "has_competitor_frame": false,
+          "has_induced_badges": false,
+          "has_cross_store_leakage": false,
+          "slot": 3
+        },
+        {
+          "device_class": "phone",
+          "width": 1080,
+          "height": 1920,
+          "animated": false,
+          "has_competitor_frame": false,
+          "has_induced_badges": false,
+          "has_cross_store_leakage": false,
+          "slot": 4
+        },
+        {
+          "device_class": "phone",
+          "width": 1080,
+          "height": 1920,
+          "animated": false,
+          "has_competitor_frame": false,
+          "has_induced_badges": false,
+          "has_cross_store_leakage": false,
+          "slot": 5
+        },
+        {
+          "device_class": "tablet",
+          "width": 1600,
+          "height": 2560,
+          "animated": false,
+          "has_competitor_frame": false,
+          "has_induced_badges": false,
+          "has_cross_store_leakage": false,
+          "slot": 1
+        },
+        {
+          "device_class": "tablet",
+          "width": 1600,
+          "height": 2560,
+          "animated": false,
+          "has_competitor_frame": false,
+          "has_induced_badges": false,
+          "has_cross_store_leakage": false,
+          "slot": 2
+        },
+        {
+          "device_class": "tablet",
+          "width": 1600,
+          "height": 2560,
+          "animated": false,
+          "has_competitor_frame": false,
+          "has_induced_badges": false,
+          "has_cross_store_leakage": false,
+          "slot": 3
+        }
+      ]
+    }
+  }
+}
